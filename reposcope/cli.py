@@ -50,7 +50,7 @@ def main(argv: list[str] | None = None) -> None:
     ask_parser.add_argument("--top-k", type=int, default=8, help="Number of chunks to use.")
 
     subparsers.add_parser("stats", help="Show index statistics.")
-    subparsers.add_parser("configure", help="Set up your LLM API key (saved to ~/.config/repointel/.env).")
+    subparsers.add_parser("configure", help="Choose a local model or set an LLM API key (saved to ~/.config/repointel/.env).")
 
     args = parser.parse_args(argv)
 
@@ -149,6 +149,7 @@ def _configure() -> None:
         "1": ("Anthropic Claude", "ANTHROPIC_API_KEY"),
         "2": ("Google Gemini",    "GEMINI_API_KEY"),
         "3": ("OpenAI",           "OPENAI_API_KEY"),
+        "4": ("Local model (offline, no key)", "REPOSCOPE_LOCAL_MODEL"),
     }
 
     print("repointel — LLM configuration")
@@ -158,16 +159,19 @@ def _configure() -> None:
         print(f"  {num}) {label}")
     print()
 
-    choice = input("Enter 1, 2, or 3: ").strip()
+    choice = input("Enter 1, 2, 3, or 4: ").strip()
     if choice not in providers:
         print("repointel: invalid choice — run 'repointel configure' again.", file=sys.stderr)
         raise SystemExit(1)
 
     label, env_var = providers[choice]
     print()
-    api_key = getpass.getpass(f"{label} API key (input hidden): ").strip()
-    if not api_key:
-        print("repointel: no key entered — nothing saved.", file=sys.stderr)
+    if env_var == "REPOSCOPE_LOCAL_MODEL":
+        value = input("Model name in your local server (e.g. qwen2.5-coder:1.5b): ").strip()
+    else:
+        value = getpass.getpass(f"{label} API key (input hidden): ").strip()
+    if not value:
+        print("repointel: nothing entered, nothing saved.", file=sys.stderr)
         raise SystemExit(1)
 
     USER_CONFIG_DIR.mkdir(parents=True, exist_ok=True)
@@ -180,7 +184,9 @@ def _configure() -> None:
                 k, v = line.split("=", 1)
                 existing[k.strip()] = v.strip()
 
-    existing[env_var] = api_key
+    if env_var != "REPOSCOPE_LOCAL_MODEL":
+        existing.pop("REPOSCOPE_LOCAL_MODEL", None)  # it would win over the key just chosen
+    existing[env_var] = value
     lines = [f"{k}={v}" for k, v in existing.items()]
     USER_CONFIG_ENV.write_text("\n".join(lines) + "\n", encoding="utf-8")
 

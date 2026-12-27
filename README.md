@@ -16,9 +16,9 @@ repo → file discovery → chunking → JSON index → BM25 retrieval → LLM a
 repo → file discovery → chunking → JSON index + .npy embeddings → BM25 + vector → RRF merge → LLM answer
 ```
 
-RepoScope walks your project and breaks files into chunks — by function, class, or method boundary for Python, JS/TS, and C# (using regex-based detection), and by fixed line windows for everything else. Chunks are stored in a local JSON index and ranked with BM25 scoring at query time. If you run `index --embed`, it also generates sentence embeddings and merges the two results with Reciprocal Rank Fusion for better semantic matches.
+RepoScope walks your project and breaks files into chunks — by function, class, or method boundary for Python, JS/TS, and C# (using regex-based detection), and by fixed line windows for everything else. Chunks are stored in a local JSON index and ranked with BM25 scoring at query time. Imports and constants above a file's first function are kept as their own chunk. If you run `index --embed`, it also generates sentence embeddings and merges the two results with Reciprocal Rank Fusion for better semantic matches.
 
-If an LLM key is configured, `ask` feeds the top-ranked chunks to the model and returns a cited answer. If not, it falls back to showing the top matches with previews.
+If a local model or an LLM key is configured, `ask` feeds the top-ranked chunks to the model and returns a cited answer. If not, it falls back to showing the top matches with previews.
 
 ---
 
@@ -75,9 +75,33 @@ pip install -e ".[all]"
 
 ---
 
+## Answering offline with a local model
+
+`ask` can use a model running on your own computer: no API key, and your code never leaves the machine. Any server with an OpenAI-compatible API works, such as [Ollama](https://ollama.com), llama.cpp's `llama-server` or LM Studio. No extra Python package is needed.
+
+With Ollama:
+
+```bash
+ollama pull qwen2.5-coder:1.5b    # about 1 GB
+export REPOSCOPE_LOCAL_MODEL=qwen2.5-coder:1.5b
+repointel ask "how does authentication work?"
+```
+
+`repointel configure` (option 4) saves the model name for you. For another server, set its address too:
+
+```bash
+export REPOSCOPE_LOCAL_URL=http://localhost:8080/v1    # default: http://localhost:11434/v1 (Ollama)
+```
+
+When a local model is set it is always used, even if API keys are present. If its server isn't running, `ask` lists the top matches instead of going online.
+
+A local model is given the four closest pieces of code, and every answer ends with the files it was based on. Small models make mistakes, so check those lines. A larger model gives better answers if your computer can run one. For fully offline use with `--embed`, the embedding model must already have been downloaded.
+
+---
+
 ## Setting up an LLM API key
 
-`index` and `search` work with no API key. `ask` needs one to generate answers.
+`index` and `search` work with no API key. `ask` needs a [local model](#answering-offline-with-a-local-model) or a key to generate answers.
 
 ### Interactive setup (recommended)
 
@@ -92,8 +116,9 @@ Which provider do you want to use for 'ask' answers?
   1) Anthropic Claude
   2) Google Gemini
   3) OpenAI
+  4) Local model (offline, no key)
 
-Enter 1, 2, or 3: 2
+Enter 1, 2, 3, or 4: 2
 
 Google Gemini API key (input hidden):
 Saved GEMINI_API_KEY to ~/.config/repointel/.env
@@ -119,7 +144,7 @@ GEMINI_API_KEY=AIza...
 
 ### Provider priority and model overrides
 
-If multiple keys are present, the order is: **Claude → Gemini → OpenAI**.
+If multiple keys are present, the order is: **Claude → Gemini → OpenAI**. A local model, if set, comes before all of them.
 
 Override the default model with environment variables:
 
@@ -148,7 +173,7 @@ repointel index /path/to/project
 # Search (instant, no LLM)
 repointel search "where is authentication handled"
 
-# Ask a question (requires an LLM key)
+# Ask a question (needs a local model or an LLM key)
 repointel ask "how does the database schema relate to the API routes?"
 ```
 
@@ -157,7 +182,7 @@ repointel ask "how does the database schema relate to the API routes?"
 ## Commands
 
 ### `configure`
-Interactive first-time setup. Saves your LLM API key to `~/.config/repointel/.env`.
+Interactive first-time setup. Saves your local model name or LLM API key to `~/.config/repointel/.env`.
 
 ```bash
 repointel configure
@@ -214,7 +239,7 @@ repointel ask "how does authentication work?"
 repointel ask "what entities exist in the database?" --top-k 12
 ```
 
-Falls back to listing top matches with text previews if no LLM key is set.
+Falls back to listing top matches with text previews if no local model or LLM key is set.
 
 ---
 

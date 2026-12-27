@@ -27,9 +27,9 @@ def test_tokenize_camel_case():
 
 
 def test_tokenize_snake_case():
-    # underscores are part of the token regex — snake_case stays as one token
+    # the whole name is kept, and so is each of its parts
     tokens = tokenize("validate_api_key")
-    assert "validate_api_key" in tokens
+    assert "validate_api_key" in tokens and "api" in tokens
 
 
 def test_exact_match_scores_above_zero():
@@ -95,3 +95,11 @@ def test_hybrid_search_returns_search_results():
     assert isinstance(results, list)
     assert all(isinstance(r, SearchResult) for r in results)
     assert len(results) <= 3
+
+
+def test_common_words_and_snake_case_do_not_hide_the_match():
+    chunks = [
+        _make_chunk("ask", "def ask(): 'how are the answers and results made for you'"),
+        _make_chunk("rank", "def rank(): return bm25_results"),
+    ]
+    assert search_chunks(chunks, "how are the bm25 results ranked")[0].chunk.name == "rank"

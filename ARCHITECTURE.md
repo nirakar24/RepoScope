@@ -17,7 +17,7 @@ local project path
 - `reposcope.chunker`: creates function/class chunks for Python and JS/TS, with line-window chunks for other files.
 - `reposcope.indexer`: builds, saves, loads, and summarizes the JSON index.
 - `reposcope.retrieval`: tokenizes query/code text and ranks chunks with BM25-style scoring plus metadata boosts.
-- `reposcope.answer`: prints retrieved context or asks an LLM when `GEMINI_API_KEY` or `OPENAI_API_KEY` is available.
+- `reposcope.answer`: prints retrieved context or asks an LLM: a local model server when `REPOSCOPE_LOCAL_MODEL` is set, otherwise Claude, Gemini or OpenAI when a key is available.
 - `reposcope.cli`: primary interface for the MVP.
 - `reposcope.api`: optional FastAPI wrapper.
 
@@ -31,7 +31,7 @@ The first prototype should prove retrieval quality before adding infrastructure.
 - Regex chunking is not a full parser.
 - No incremental indexing.
 - No cross-repo index merging beyond pointing the index command at a parent directory.
-- Optional LLM synthesis currently uses Gemini or OpenAI.
+- Answers from small local models are weaker than those from the online ones.
 
 ## Next Likely Upgrade
 

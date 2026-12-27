@@ -14,6 +14,12 @@ if TYPE_CHECKING:
 
 TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|[0-9]+")
 
+# Words that hold a question together but say nothing about the code.
+STOPWORDS = set(
+    "an and are at be by can did do does for from has have how in into is it its me my of on or "
+    "that the their there these this to was we were what when where which who why will with you your".split()
+)
+
 
 def tokenize(text: str) -> list[str]:
     raw_tokens = [token.lower() for token in TOKEN_RE.findall(_split_camel(text))]
@@ -23,11 +29,18 @@ def tokenize(text: str) -> list[str]:
             continue
         tokens.append(token)
         tokens.extend(_token_variants(token))
+        if "_" in token:
+            for part in token.split("_"):
+                if len(part) > 1:
+                    tokens.append(part)
+                    tokens.extend(_token_variants(part))
     return tokens
 
 
 def search_chunks(chunks: list[CodeChunk], query: str, top_k: int = 8) -> list[SearchResult]:
     query_tokens = tokenize(query)
+    # A question made only of common words is still searched as written.
+    query_tokens = [t for t in query_tokens if t not in STOPWORDS] or query_tokens
     if not query_tokens:
         return []
 

@@ -55,7 +55,9 @@ def chunk_file(path: Path, repo_root: Path, max_lines: int = 80) -> list[CodeChu
         chunks = []
 
     if chunks:
-        return chunks
+        # Imports and constants above the first symbol are part of the file too.
+        head = "\n".join(text.splitlines()[: chunks[0].start_line - 1])
+        return _line_window_chunks(head, relative_path, repo_root, language, max_lines=max_lines) + chunks
 
     return _line_window_chunks(text, relative_path, repo_root, language, max_lines=max_lines)
 

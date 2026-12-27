@@ -85,3 +85,11 @@ def test_csharp_method_chunking(tmp_path):
     chunks = chunk_file(src, tmp_path)
     kinds = {c.kind for c in chunks}
     assert "class" in kinds or "method" in kinds
+
+
+def test_code_above_the_first_function_is_kept(tmp_path):
+    src = tmp_path / "settings.py"
+    src.write_text("import os\n\nIGNORED_DIRS = {'node_modules'}\n\n\ndef scan():\n    pass\n")
+    chunks = chunk_file(src, tmp_path)
+    assert "node_modules" in chunks[0].text and chunks[0].start_line == 1
+    assert [c.name for c in chunks] == ["block", "scan"]

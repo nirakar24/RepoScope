@@ -11,6 +11,8 @@ from .models import SearchResult
 
 USER_CONFIG_DIR = Path.home() / ".config" / "repointel"
 USER_CONFIG_ENV = USER_CONFIG_DIR / ".env"
+DEFAULT_LOCAL_URL = "http://localhost:11434/v1"  # Ollama
+LOCAL_MAX_CHUNKS = 4
 
 
 def _parse_env_file(env_path: Path) -> None:
@@ -52,7 +54,7 @@ def _ensure_dotenv() -> None:
         _dotenv_loaded = True
 
 
-def build_context(results: list[SearchResult], max_chars: int = 12_000) -> str:
+def build_context(results: list[SearchResult], max_chars: int = 12_000, best_last: bool = False) -> str:
     parts: list[str] = []
     used = 0
     for result in results:
@@ -66,6 +68,8 @@ def build_context(results: list[SearchResult], max_chars: int = 12_000) -> str:
             body = body[:remaining]
         parts.append(body)
         used += len(body)
+    if best_last:
+        parts.reverse()
     return "\n\n---\n\n".join(parts)
 
 
@@ -74,6 +78,12 @@ def answer_from_results(query: str, results: list[SearchResult]) -> str:
 
     if not results:
         return "No relevant code chunks were found in the current index."
+
+    # A local model wins over any API key, and never falls through to one:
+    # choosing it means the code should not leave this computer.
+    local_model = os.getenv("REPOSCOPE_LOCAL_MODEL")
+    if local_model:
+        return _local_answer(query, results, local_model)
 
     anthropic_key = os.getenv("ANTHROPIC_API_KEY")
     if anthropic_key:
@@ -93,13 +103,18 @@ def answer_from_results(query: str, results: list[SearchResult]) -> str:
             return llm_answer
 
     lines = [
-        "Relevant code context found. No LLM answer was generated because no API key is configured.",
-        "Set ANTHROPIC_API_KEY, GEMINI_API_KEY, or OPENAI_API_KEY to use LLM synthesis.",
+        "Relevant code context found. No LLM answer was generated because no model is configured.",
+        "Set REPOSCOPE_LOCAL_MODEL to answer offline, or ANTHROPIC_API_KEY, GEMINI_API_KEY,"
+        " or OPENAI_API_KEY to use an online model.",
         "",
         f"Question: {query}",
         "",
-        "Top matches:",
     ]
+    return "\n".join(lines) + "\n" + _list_matches(results)
+
+
+def _list_matches(results: list[SearchResult]) -> str:
+    lines = ["Top matches:"]
     for index, result in enumerate(results, start=1):
         chunk = result.chunk
         preview = shorten(" ".join(chunk.text.split()), width=220, placeholder="...")
@@ -109,6 +124,57 @@ def answer_from_results(query: str, results: list[SearchResult]) -> str:
         )
         lines.append(f"   {preview}")
     return "\n".join(lines)
+
+
+def _local_answer(query: str, results: list[SearchResult], model: str) -> str:
+    """Ask a model server on this computer (Ollama, llama.cpp, LM Studio, ...)."""
+    # Small models get confused by loosely related code, so send only the closest few pieces,
+    # with the best one last, right before the question.
+    results = results[:LOCAL_MAX_CHUNKS]
+    base_url = os.getenv("REPOSCOPE_LOCAL_URL", DEFAULT_LOCAL_URL).rstrip("/")
+    payload = {
+        "model": model,
+        "temperature": 0.1,
+        "max_tokens": 512,
+        "messages": [
+            {
+                "role": "system",
+                "content": (
+                    "You answer questions about a codebase using only the provided code context. "
+                    "Cite file paths and line ranges. If the answer is not in context, say so."
+                ),
+            },
+            {
+                "role": "user",
+                # Small models often run with a 4k-token window, so send less code.
+                "content": f"Code context:\n{build_context(results, max_chars=8_000, best_last=True)}\n\nQuestion: {query}",
+            },
+        ],
+    }
+    req = request.Request(
+        f"{base_url}/chat/completions",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        # Generous: a CPU-only laptop can take minutes to read the context.
+        with request.urlopen(req, timeout=600) as response:
+            data = json.loads(response.read().decode("utf-8"))
+        text = data["choices"][0]["message"]["content"]
+        if text and text.strip():
+            # Small models often forget to cite, so always say what the answer was based on.
+            sources = "\n".join(f"  {r.chunk.path}:{r.chunk.start_line}-{r.chunk.end_line}" for r in results)
+            return f"{text.strip()}\n\nClosest matches:\n{sources}"
+        problem = "it returned an empty answer"
+    except error.HTTPError as exc:
+        problem = f"HTTP {exc.code}: {exc.read().decode('utf-8', errors='replace')[:300]}"
+    except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
+        problem = str(exc)
+    return (
+        f"Local model '{model}' at {base_url} did not answer ({problem}).\n"
+        "Check that the model server is running.\n\n" + _list_matches(results)
+    )
 
 
 def _try_claude_answer(query: str, results: list[SearchResult]) -> str | None:
