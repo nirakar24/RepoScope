@@ -1,6 +1,8 @@
 # RepoScope
 
-A local-first tool for querying codebases in plain English. Point it at any repository, build an index, and ask questions — no cloud sync, no background services, no mandatory API keys.
+Ask any codebase a question in plain English and get an answer that names the files it came from. Point it at a folder, build an index and ask. There's no cloud sync, no background service, and an API key is optional.
+
+![RepoScope answering two questions about its own code, each with the files and line numbers it used](assets/answers.webp)
 
 ---
 
@@ -42,6 +44,12 @@ pipx install "repointel[openai]"  # OpenAI for LLM answers and embeddings
 pipx install "repointel[all]"     # everything
 ```
 
+To get the newest features, including [offline answers with a local model](#answering-offline-with-a-local-model), install from GitHub until the next PyPI release:
+
+```bash
+pipx install git+https://github.com/nirakar24/RepoScope
+```
+
 Install pipx itself with `pip install pipx` or `brew install pipx` (macOS).
 
 ### Alternative — pip
@@ -77,7 +85,7 @@ pip install -e ".[all]"
 
 ## Answering offline with a local model
 
-`ask` can use a model running on your own computer: no API key, and your code never leaves the machine. Any server with an OpenAI-compatible API works, such as [Ollama](https://ollama.com), llama.cpp's `llama-server` or LM Studio. No extra Python package is needed.
+`ask` can use a model running on your own computer: no API key, and your code never leaves the machine. Any server with an OpenAI-compatible API works, such as [Ollama](https://ollama.com), llama.cpp's `llama-server` or LM Studio. No extra Python package is needed. This isn't in the PyPI version yet, so [install from GitHub](#installation) to use it.
 
 With Ollama:
 
